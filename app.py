@@ -1,8 +1,10 @@
 import os
 import json
 import hashlib
+import csv
+import io
 from functools import wraps
-from flask import Flask, render_template, request, redirect, url_for, session, jsonify, flash
+from flask import Flask, render_template, request, redirect, url_for, session, jsonify, flash, Response
 from dotenv import load_dotenv
 import openai
 from db import (
@@ -207,6 +209,128 @@ def delete_survey_responses(survey_id):
     """Delete all responses for a survey."""
     deleted_count = delete_responses_by_survey(survey_id)
     return jsonify({'deleted': deleted_count})
+
+@app.route('/admin/surveys/<int:survey_id>/download/csv')
+@admin_required
+def download_responses_csv(survey_id):
+    """Download all responses for a survey as CSV."""
+    survey = get_survey_by_id(survey_id)
+    if not survey:
+        return "Survey not found", 404
+    
+    questions = get_questions_by_survey(survey_id)
+    responses = get_responses_by_survey(survey_id)
+    
+    # Create CSV in memory
+    output = io.StringIO()
+    writer = csv.writer(output)
+    
+    # Write header
+    header = ['Response ID', 'Question', 'Answer', 'Submitted At', 'Client Info']
+    writer.writerow(header)
+    
+    # Write responses
+    for response in responses:
+        client_meta = json.loads(response.get('client_meta', '{}')) if response.get('client_meta') else {}
+        client_info = f"IP Hash: {client_meta.get('ip_hash', 'N/A')}"
+        
+        writer.writerow([
+            response['id'],
+            response['question_prompt'],
+            response['content'],
+            response['created_at'],
+            client_info
+        ])
+    
+    # Prepare response
+    output.seek(0)
+    filename = f"{survey['slug']}_responses_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
+    
+    return Response(
+        output.getvalue(),
+        mimetype='text/csv',
+        headers={'Content-Disposition': f'attachment; filename="{filename}"'}
+    )
+
+@app.route('/admin/surveys/<int:survey_id>/download/txt')
+@admin_required
+def download_responses_txt(survey_id):
+    """Download all responses for a survey as formatted text."""
+    survey = get_survey_by_id(survey_id)
+    if not survey:
+        return "Survey not found", 404
+    
+    questions = get_questions_by_survey(survey_id)
+    responses = get_responses_by_survey(survey_id)
+    
+    # Group responses by respondent
+    respondents = get_respondents_by_survey(survey_id)
+    
+    # Create formatted text
+    output = io.StringIO()
+    output.write(f"{survey['title']}\n")
+    output.write("=" * len(survey['title']) + "\n\n")
+    
+    if not respondents:
+        output.write("No responses yet.\n")
+    else:
+        for i, respondent in enumerate(respondents, 1):
+            client_meta = json.loads(respondent.get('client_meta', '{}')) if respondent.get('client_meta') else {}
+            output.write(f"Respondent #{i} (Submitted: {respondent['created_at']})\n")
+            output.write("-" * 50 + "\n")
+            
+            # Get all responses for this respondent
+            respondent_responses = get_responses_by_respondent(survey_id, respondent['client_meta'])
+            
+            for response in respondent_responses:
+                output.write(f"{response['question_position']}. {response['question_prompt']}\n")
+                output.write(f"{response['content']}\n\n")
+            
+            output.write("\n")
+    
+    # Prepare response
+    output.seek(0)
+    filename = f"{survey['slug']}_responses_{datetime.now().strftime('%Y%m%d_%H%M%S')}.txt"
+    
+    return Response(
+        output.getvalue(),
+        mimetype='text/plain',
+        headers={'Content-Disposition': f'attachment; filename="{filename}"'}
+    )
+
+@app.route('/admin/surveys/<int:survey_id>/download/json')
+@admin_required
+def download_responses_json(survey_id):
+    """Download all responses for a survey as JSON."""
+    survey = get_survey_by_id(survey_id)
+    if not survey:
+        return "Survey not found", 404
+    
+    questions = get_questions_by_survey(survey_id)
+    responses = get_responses_by_survey(survey_id)
+    respondents = get_respondents_by_survey(survey_id)
+    
+    # Create structured data
+    data = {
+        'survey': {
+            'id': survey['id'],
+            'title': survey['title'],
+            'slug': survey['slug'],
+            'created_at': survey['created_at']
+        },
+        'questions': [dict(q) for q in questions],
+        'responses': [dict(r) for r in responses],
+        'respondents': [dict(r) for r in respondents],
+        'export_timestamp': datetime.now().isoformat()
+    }
+    
+    filename = f"{survey['slug']}_responses_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
+    
+    return Response(
+        json.dumps(data, indent=2),
+        mimetype='application/json',
+        headers={'Content-Disposition': f'attachment; filename="{filename}"'}
+    )
 
 @app.route('/admin/api-key', methods=['GET', 'POST'])
 @admin_required

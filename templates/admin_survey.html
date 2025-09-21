@@ -111,6 +111,22 @@
             {% endif %}
             
             {% if total_responses > 0 %}
+            <!-- Download Options -->
+            <a href="{{ url_for('download_responses_csv', survey_id=survey.id) }}" 
+               class="btn btn-secondary"
+               title="Download all responses as CSV spreadsheet">
+                📊 CSV
+            </a>
+            <a href="{{ url_for('download_responses_txt', survey_id=survey.id) }}" 
+               class="btn btn-secondary"
+               title="Download formatted text version">
+                📝 Text
+            </a>
+            <a href="{{ url_for('download_responses_json', survey_id=survey.id) }}" 
+               class="btn btn-secondary"
+               title="Download raw data as JSON">
+                🔧 JSON
+            </a>
             
             <button class="btn btn-danger" onclick="confirmDeleteResponses()">
                 Delete All Responses
