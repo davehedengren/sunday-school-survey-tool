@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ survey.title }} - Presenter</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+    <style>
+        /* Presenter-specific styles */
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+        }
+        
+        .presenter-container {
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .presenter-header {
+            flex-shrink: 0;
+            padding: 1rem 2rem;
+            background: white;
+            border-bottom: 1px solid #e5e5e5;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        
+        .presenter-content {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 2rem;
+            background: white;
+        }
+        
+        .response-card {
+            text-align: center;
+            max-width: 90vw;
+            max-height: 70vh;
+            overflow: hidden;
+        }
+        
+        .response-text {
+            font-size: 64px;
+            line-height: 1.2;
+            word-wrap: break-word;
+            hyphens: auto;
+            color: var(--fg);
+        }
+        
+        .presenter-footer {
+            flex-shrink: 0;
+            padding: 1rem 2rem;
+            background: white;
+            border-top: 1px solid #e5e5e5;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        
+        .question-filter {
+            padding: 0.5rem;
+            border: 1px solid #e5e5e5;
+            border-radius: 6px;
+            background: white;
+        }
+        
+        .page-indicator {
+            background: var(--muted);
+            color: white;
+            padding: 0.25rem 0.75rem;
+            border-radius: 20px;
+            font-size: 0.875rem;
+        }
+        
+        .controls-hint {
+            color: var(--muted);
+            font-size: 0.875rem;
+        }
+        
+        /* No responses state */
+        .no-responses {
+            text-align: center;
+            color: var(--muted);
+            font-size: 48px;
+        }
+    </style>
+</head>
+<body>
+    <div class="presenter-container" 
+         data-survey-id="{{ survey.id }}"
+         {% if current_question_id %}data-question-id="{{ current_question_id }}"{% endif %}>
+        
+        <!-- Header -->
+        <div class="presenter-header">
+            <div>
+                <h2 style="margin: 0;">{{ survey.title }}</h2>
+                {% if current_question_id %}
+                    {% for q in questions %}
+                        {% if q.id == current_question_id %}
+                            <p style="margin: 0; color: var(--muted);">{{ q.prompt }}</p>
+                        {% endif %}
+                    {% endfor %}
+                {% endif %}
+            </div>
+            
+            <div style="display: flex; gap: 1rem; align-items: center;">
+                <select class="question-filter" onchange="filterByQuestion(this.value)">
+                    <option value="">All Questions</option>
+                    {% for question in questions %}
+                        <option value="{{ question.id }}" 
+                                {% if current_question_id == question.id %}selected{% endif %}>
+                            {{ question.position }}. {{ question.prompt[:50] }}{% if question.prompt|length > 50 %}...{% endif %}
+                        </option>
+                    {% endfor %}
+                </select>
+                
+                <select class="question-filter" onchange="changeOrder(this.value)" title="Response order">
+                    <option value="latest" {% if order != 'random' %}selected{% endif %}>Latest First</option>
+                    <option value="random" {% if order == 'random' %}selected{% endif %}>Random Order</option>
+                </select>
+            </div>
+        </div>
+        
+        <!-- Content Area -->
+        <div class="presenter-content">
+            <div class="response-card">
+                {% if responses %}
+                    <div class="response-text">
+                        {{ responses[0].content if responses else 'Loading...' }}
+                    </div>
+                {% else %}
+                    <div class="no-responses">
+                        No responses yet
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+        
+        <!-- Footer -->
+        <div class="presenter-footer">
+            <div class="controls-hint">
+                ← / → / Space: Navigate • Q: Filter • B: Best • R: Random • F: Fullscreen • ?: Help
+            </div>
+            <div class="page-indicator">
+                {% if responses %}
+                    Response 1/{{ responses|length }}
+                {% else %}
+                    No responses
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <script src="{{ url_for('static', filename='js/qrcode.min.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+    
+    <script>
+        function filterByQuestion(questionId) {
+            const currentUrl = new URL(window.location);
+            if (questionId) {
+                currentUrl.searchParams.set('question_id', questionId);
+            } else {
+                currentUrl.searchParams.delete('question_id');
+            }
+            window.location.href = currentUrl.toString();
+        }
+        
+        function changeOrder(order) {
+            const currentUrl = new URL(window.location);
+            if (order && order !== 'latest') {
+                currentUrl.searchParams.set('order', order);
+            } else {
+                currentUrl.searchParams.delete('order');
+            }
+            window.location.href = currentUrl.toString();
+        }
+        
+        // Initialize with current response if specified
+        {% if current_response_id %}
+        document.addEventListener('DOMContentLoaded', () => {
+            const presenter = window.presenterInstance;
+            if (presenter) {
+                // Find and jump to specific response
+                const targetIndex = presenter.responses.findIndex(r => r.id === {{ current_response_id }});
+                if (targetIndex >= 0) {
+                    presenter.currentIndex = targetIndex;
+                    presenter.currentPage = 0;
+                    presenter.renderCurrentResponse();
+                }
+            }
+        });
+        {% endif %}
+        
+        // Store presenter instance globally for external access
+        document.addEventListener('DOMContentLoaded', () => {
+            if (window.PresenterView) {
+                window.presenterInstance = new window.PresenterView();
+            }
+        });
+    </script>
+</body>
+</html>

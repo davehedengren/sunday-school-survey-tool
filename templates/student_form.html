@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% set hide_nav = true %}
+
+{% block title %}{{ survey.title }}{% endblock %}
+
+{% block content %}
+<div class="student-form">
+    <div class="text-center mb-2">
+        <h1>{{ survey.title }}</h1>
+        <p class="text-muted">Please answer the questions below</p>
+    </div>
+
+    <form id="student-form" action="{{ url_for('submit_responses', slug=survey.slug) }}" method="POST">
+        {% for question in questions %}
+        <div class="question-card">
+            <div class="question-number">Question {{ question.position }}</div>
+            <div class="question-text">{{ question.prompt }}</div>
+            <div class="form-group">
+                <textarea name="question_{{ question.id }}" 
+                          placeholder="Type your answer here..."
+                          maxlength="800"
+                          required></textarea>
+                <small class="text-muted">Maximum 800 characters</small>
+            </div>
+        </div>
+        {% endfor %}
+
+        <div class="text-center">
+            <button type="submit" class="btn btn-primary" style="font-size: 1.125rem; padding: 1rem 2rem;">
+                Submit Responses
+            </button>
+        </div>
+    </form>
+</div>
+
+<style>
+/* Additional styles for student form */
+body {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    min-height: 100vh;
+}
+
+.student-form {
+    background: rgba(255, 255, 255, 0.95);
+    backdrop-filter: blur(10px);
+    border-radius: var(--radius);
+    margin: 2rem auto;
+    box-shadow: 0 20px 40px rgba(0, 0, 0, 0.1);
+}
+
+.question-card {
+    border: none;
+    background: white;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
+}
+
+.question-number {
+    text-transform: uppercase;
+    font-size: 0.75rem;
+    letter-spacing: 1px;
+    font-weight: 600;
+}
+
+@media (max-width: 768px) {
+    .student-form {
+        margin: 1rem;
+        padding: 1rem;
+    }
+    
+    .question-card {
+        padding: 1.5rem;
+    }
+}
+</style>
+{% endblock %}

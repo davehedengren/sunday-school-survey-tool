@@ -1,0 +1,334 @@
+{% extends "base.html" %}
+
+{% block title %}{{ survey.title }} - Admin{% endblock %}
+
+{% block content %}
+<div class="container">
+    <!-- Survey Header -->
+    <div class="card">
+        <h2>{{ survey.title }}</h2>
+        <p class="text-muted">Created: {{ survey.created_at[:10] }}</p>
+        
+        <!-- Share Section -->
+        <div class="qr-container">
+            <h3>Share with Students</h3>
+            <div class="share-link">
+                {{ request.url_root }}s/{{ survey.slug }}
+            </div>
+            <button class="btn btn-secondary btn-small" 
+                    data-copy-text="{{ request.url_root }}s/{{ survey.slug }}">
+                Copy Link
+            </button>
+            
+            <div data-qr-text="{{ request.url_root }}s/{{ survey.slug }}" 
+                 style="margin-top: 1rem;">
+                <!-- QR code will be generated here -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Questions -->
+    <div class="card">
+        <h3>Questions</h3>
+        {% for question in questions %}
+        <div style="padding: 1rem; border-left: 3px solid var(--accent); margin: 1rem 0; background: #f8f9fa;">
+            <strong>{{ question.position }}.</strong> {{ question.prompt }}
+        </div>
+        {% endfor %}
+    </div>
+
+    <!-- Response Summary -->
+    <div class="card">
+        <h3>Response Summary</h3>
+        {% if response_counts %}
+            <table>
+                <thead>
+                    <tr>
+                        <th>Question</th>
+                        <th>Responses</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for count in response_counts %}
+                    <tr>
+                        <td>{{ count.prompt[:50] }}{% if count.prompt|length > 50 %}...{% endif %}</td>
+                        <td>{{ count.count }}</td>
+                        <td>
+                            {% if count.count > 0 %}
+                            <a href="{{ url_for('presenter', survey_id=survey.id, question_id=count.id) }}" 
+                               class="btn btn-secondary btn-small">
+                                Present
+                            </a>
+                            {% if count.count >= 2 and session.openai_api_key %}
+                                <button class="btn btn-secondary btn-small" 
+                                        onclick="showBestDialog({{ count.id }})">
+                                    Find Best
+                                </button>
+                            {% endif %}
+                            {% else %}
+                            <span class="text-muted">No responses yet</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        {% else %}
+            <p class="text-muted">No responses yet</p>
+        {% endif %}
+    </div>
+
+    <!-- Actions -->
+    <div class="card">
+        <h3>Actions</h3>
+        {% set total_responses = response_counts | sum(attribute='count') %}
+        <div style="display: flex; gap: 1rem; flex-wrap: wrap;">
+            <a href="{{ url_for('presenter', survey_id=survey.id) }}" 
+               class="btn btn-primary">
+                📺 Open Presenter{% if total_responses > 0 %} ({{ total_responses }} responses){% else %} (Ready for responses){% endif %}
+            </a>
+            
+            {% if total_responses > 0 %}
+            <a href="{{ url_for('admin_respondents', survey_id=survey.id) }}" 
+               class="btn btn-primary"
+               title="View individual respondent answers">
+                👥 View by Respondent
+            </a>
+            {% endif %}
+            
+            {% if total_responses > 1 %}
+            <a href="{{ url_for('presenter', survey_id=survey.id, order='random') }}" 
+               class="btn btn-secondary"
+               title="Present responses in random order">
+                🎲 Random Mode
+            </a>
+            {% endif %}
+            {% if total_responses >= 2 and session.openai_api_key %}
+                <button class="btn btn-secondary" onclick="showBestDialog()">
+                    Find Best Response (All)
+                </button>
+            {% endif %}
+            
+            {% if total_responses > 0 %}
+            
+            <button class="btn btn-danger" onclick="confirmDeleteResponses()">
+                Delete All Responses
+            </button>
+            {% endif %}
+        </div>
+    </div>
+    
+    <!-- AI Features Section (Optional) -->
+    {% if total_responses >= 2 %}
+    <div class="card" style="border-left: 3px solid #0a84ff;">
+        <h3>🤖 AI Features (Optional)</h3>
+        <p class="text-muted">Use AI to analyze and select the best responses based on your criteria.</p>
+        
+        {% if not session.openai_api_key %}
+        <div style="padding: 1rem; background: #f0f8ff; border-radius: 8px; margin-bottom: 1rem;">
+            <p style="margin: 0.5rem 0;">
+                <strong>Enable AI Features:</strong> Set your OpenAI API key to unlock AI-powered response analysis.
+            </p>
+            <a href="{{ url_for('manage_api_key') }}" class="btn btn-primary btn-small">
+                🔑 Set API Key
+            </a>
+        </div>
+        {% else %}
+        <div style="display: flex; gap: 1rem; flex-wrap: wrap;">
+            <button class="btn btn-secondary" onclick="showBestDialog()">
+                🎯 Find Best Response (All Questions)
+            </button>
+            
+            {% for count in response_counts %}
+                {% if count.count >= 2 %}
+                <button class="btn btn-secondary btn-small" 
+                        onclick="showBestDialog({{ count.id }})">
+                    📝 Best for "{{ count.prompt[:30] }}..."
+                </button>
+                {% endif %}
+            {% endfor %}
+        </div>
+        {% endif %}
+    </div>
+    {% endif %}
+</div>
+
+<!-- Best Response Modal -->
+<div id="bestModal" class="modal-overlay hidden">
+    <div class="modal">
+        <button type="button" onclick="closeBestDialog()" class="modal-close" title="Close dialog">×</button>
+        <h3>Find Best Response</h3>
+        <form id="bestForm">
+            <div class="form-group">
+                <label for="criterion">Criterion</label>
+                <textarea id="criterion" placeholder="e.g., uses a persuasive analogy, most creative, best example"></textarea>
+            </div>
+            <input type="hidden" id="questionIdFilter" value="">
+            <div class="modal-actions">
+                <button type="button" class="btn btn-secondary" onclick="closeBestDialog()">
+                    Cancel
+                </button>
+                <button type="submit" class="btn btn-primary">
+                    Find Best
+                </button>
+            </div>
+        </form>
+        <div id="bestResult" class="hidden" style="margin-top: 2rem;">
+            <h4>Best Response:</h4>
+            <div id="bestResponseText" style="padding: 1rem; background: #f8f9fa; border-radius: 6px; margin: 1rem 0;"></div>
+            <button class="btn btn-primary" onclick="presentBestResponse()">
+                Present This Response
+            </button>
+        </div>
+    </div>
+</div>
+
+<script>
+let bestResponseId = null;
+
+function showBestDialog(questionId = null) {
+    document.getElementById('questionIdFilter').value = questionId || '';
+    document.getElementById('bestModal').classList.remove('hidden');
+    document.getElementById('bestResult').classList.add('hidden');
+    document.getElementById('criterion').value = '';
+    document.getElementById('criterion').focus();
+}
+
+function closeBestDialog() {
+    document.getElementById('bestModal').classList.add('hidden');
+    document.getElementById('bestResult').classList.add('hidden');
+    document.getElementById('criterion').value = '';
+    bestResponseId = null;
+}
+
+function confirmDeleteResponses() {
+    if (confirm('Are you sure you want to delete ALL responses for this survey? This cannot be undone.')) {
+        fetch(`/admin/surveys/{{ survey.id }}/responses`, {
+            method: 'DELETE'
+        })
+        .then(response => response.json())
+        .then(data => {
+            alert(`Deleted ${data.deleted} responses`);
+            location.reload();
+        })
+        .catch(error => {
+            alert('Error deleting responses');
+            console.error(error);
+        });
+    }
+}
+
+function presentBestResponse() {
+    if (bestResponseId) {
+        window.open(`{{ url_for('presenter', survey_id=survey.id) }}?response_id=${bestResponseId}`, '_blank');
+    }
+}
+
+document.getElementById('bestForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    
+    const criterion = document.getElementById('criterion').value.trim();
+    const questionId = document.getElementById('questionIdFilter').value;
+    
+    if (!criterion) {
+        alert('Please enter a criterion');
+        return;
+    }
+    
+    const submitBtn = e.target.querySelector('button[type="submit"]');
+    submitBtn.disabled = true;
+    submitBtn.innerHTML = '<span class="spinner"></span> Finding...';
+    
+    try {
+        const response = await fetch(`/admin/surveys/{{ survey.id }}/best`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                criterion: criterion,
+                question_id: questionId ? parseInt(questionId) : null
+            })
+        });
+        
+        const data = await response.json();
+        
+        if (response.ok && data.best_response) {
+            document.getElementById('bestResponseText').textContent = data.best_response;
+            document.getElementById('bestResult').classList.remove('hidden');
+            bestResponseId = data.response_id;
+        } else {
+            const errorMsg = data.error || 'No suitable response found';
+            if (errorMsg.includes('API key not configured')) {
+                if (confirm('OpenAI API key is not set. Would you like to set it now?')) {
+                    window.location.href = '{{ url_for("manage_api_key") }}';
+                }
+            } else if (errorMsg.includes('No responses available yet')) {
+                alert('You need at least 2 responses to use the "Find Best" feature. Collect some student responses first!');
+            } else {
+                alert(errorMsg);
+            }
+        }
+    } catch (error) {
+        alert('Error finding best response');
+        console.error(error);
+    } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Find Best';
+    }
+});
+
+// Close modal on overlay click
+document.getElementById('bestModal').addEventListener('click', (e) => {
+    if (e.target.id === 'bestModal') {
+        closeBestDialog();
+    }
+});
+
+// Close modal on Escape key
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+        const modal = document.getElementById('bestModal');
+        if (modal && !modal.classList.contains('hidden')) {
+            closeBestDialog();
+        }
+    }
+});
+
+// Force close any modal (emergency function)
+function forceCloseAllModals() {
+    const modals = document.querySelectorAll('.modal-overlay');
+    modals.forEach(modal => {
+        modal.classList.add('hidden');
+    });
+    // Reset form state
+    const form = document.getElementById('bestForm');
+    if (form) form.reset();
+    document.getElementById('bestResult')?.classList.add('hidden');
+    bestResponseId = null;
+}
+
+// Add close button functionality
+document.addEventListener('DOMContentLoaded', () => {
+    // Ensure modal starts hidden
+    const modal = document.getElementById('bestModal');
+    if (modal) {
+        modal.classList.add('hidden');
+    }
+    
+    // Make sure all close buttons work
+    const closeButtons = document.querySelectorAll('[onclick*="closeBestDialog"]');
+    closeButtons.forEach(button => {
+        button.addEventListener('click', closeBestDialog);
+    });
+    
+    // Double-click anywhere on modal overlay to force close
+    modal?.addEventListener('dblclick', (e) => {
+        if (e.target.classList.contains('modal-overlay')) {
+            forceCloseAllModals();
+        }
+    });
+});
+</script>
+{% endblock %}

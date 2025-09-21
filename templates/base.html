@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Student Prompt Board{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+    {% block head %}{% endblock %}
+</head>
+<body>
+    {% if not hide_nav %}
+    <nav class="nav">
+        <div class="nav-content">
+            <h1 class="nav-title">
+                <a href="{{ url_for('admin_dashboard') }}" style="text-decoration: none; color: inherit;">
+                    Student Prompt Board
+                </a>
+            </h1>
+            <div class="nav-links">
+                {% if session.is_admin %}
+                    <a href="{{ url_for('admin_dashboard') }}">Dashboard</a>
+                    <a href="{{ url_for('new_survey_form') }}">New Survey</a>
+                    <a href="{{ url_for('manage_api_key') }}" 
+                       {% if session.openai_api_key %}title="API Key: Set ✓"{% else %}title="API Key: Not Set"{% endif %}>
+                        🔑 API Key
+                        {% if session.openai_api_key %}<span style="color: green;">✓</span>{% endif %}
+                    </a>
+                    <a href="{{ url_for('admin_logout') }}">Logout</a>
+                {% endif %}
+            </div>
+        </div>
+    </nav>
+    {% endif %}
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            <div class="container">
+                <div class="flash-messages">
+                    {% for category, message in messages %}
+                        <div class="flash-message flash-{{ category }}">{{ message }}</div>
+                    {% endfor %}
+                </div>
+            </div>
+        {% endif %}
+    {% endwith %}
+
+    {% block content %}{% endblock %}
+
+    <script src="{{ url_for('static', filename='js/qrcode.min.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+    {% block scripts %}{% endblock %}
+</body>
+</html>

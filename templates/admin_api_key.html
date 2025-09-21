@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+
+{% block title %}API Key - Student Prompt Board{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="card" style="max-width: 600px; margin: 0 auto;">
+        <h2>🔑 OpenAI API Key</h2>
+        
+        {% if has_key %}
+            <div class="flash-message flash-success">
+                ✅ API key is configured - AI features are available
+            </div>
+        {% else %}
+            <div class="flash-message flash-error">
+                ⚠️ No API key set - AI features will not work
+            </div>
+        {% endif %}
+
+        <p class="text-muted">
+            Set your OpenAI API key to enable the "Find Best Response" AI features. 
+            The key is stored only in your session and will be cleared when you log out.
+        </p>
+
+        <form method="POST">
+            <div class="form-group">
+                <label for="api_key">OpenAI API Key</label>
+                <input type="password" 
+                       id="api_key" 
+                       name="api_key" 
+                       placeholder="sk-..." 
+                       {% if has_key %}value="••••••••••••••••••••••••••••••••••••••••••••••••••••"{% endif %}
+                       style="font-family: monospace;">
+                <small class="text-muted">
+                    Your API key starts with "sk-" and is about 50 characters long
+                </small>
+            </div>
+
+            <div style="display: flex; gap: 1rem; justify-content: space-between;">
+                <div>
+                    <button type="submit" class="btn btn-primary">
+                        {% if has_key %}Update{% else %}Set{% endif %} API Key
+                    </button>
+                    {% if has_key %}
+                        <button type="submit" name="api_key" value="" class="btn btn-secondary">
+                            Clear API Key
+                        </button>
+                    {% endif %}
+                </div>
+                <a href="{{ url_for('admin_dashboard') }}" class="btn btn-secondary">
+                    Back to Dashboard
+                </a>
+            </div>
+        </form>
+
+        <div style="margin-top: 2rem; padding: 1rem; background: #f8f9fa; border-radius: 8px;">
+            <h4>🔒 Security Notes</h4>
+            <ul style="margin: 0.5rem 0; padding-left: 1.5rem;">
+                <li><strong>Session only</strong> - API key is stored only in your browser session</li>
+                <li><strong>Not saved</strong> - Key is cleared when you log out or close browser</li>
+                <li><strong>Not in database</strong> - Never stored permanently on the server</li>
+                <li><strong>Private use</strong> - Only response text is sent to OpenAI, no personal data</li>
+            </ul>
+        </div>
+
+        <div style="margin-top: 1rem; padding: 1rem; background: #e8f4fd; border-radius: 8px;">
+            <h4>💡 Getting an API Key</h4>
+            <p style="margin: 0.5rem 0;">
+                1. Go to <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener">platform.openai.com/api-keys</a><br>
+                2. Click "Create new secret key"<br>
+                3. Copy the key (starts with "sk-")<br>
+                4. Paste it above and click "Set API Key"
+            </p>
+        </div>
+    </div>
+</div>
+
+<script>
+// Show/hide API key
+document.getElementById('api_key').addEventListener('focus', function() {
+    if (this.type === 'password' && this.value.includes('•')) {
+        this.value = '';
+        this.type = 'text';
+    }
+});
+
+// Auto-focus the input if no key is set
+{% if not has_key %}
+document.addEventListener('DOMContentLoaded', function() {
+    document.getElementById('api_key').focus();
+});
+{% endif %}
+</script>
+{% endblock %}

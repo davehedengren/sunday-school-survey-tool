@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+
+{% block title %}Admin Dashboard - Student Prompt Board{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="card">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem;">
+            <h2>Survey Dashboard</h2>
+            <a href="{{ url_for('new_survey_form') }}" class="btn btn-primary">
+                New Survey
+            </a>
+        </div>
+
+        {% if surveys %}
+            <table>
+                <thead>
+                    <tr>
+                        <th>Survey Title</th>
+                        <th>Created</th>
+                        <th>Responses</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for survey in surveys %}
+                    <tr>
+                        <td>
+                            <strong>{{ survey.title }}</strong>
+                        </td>
+                        <td class="text-muted">
+                            {{ survey.created_at[:10] }}
+                        </td>
+                        <td>
+                            <span class="{% if survey.response_count > 0 %}text-primary{% else %}text-muted{% endif %}">
+                                {{ survey.response_count }} responses
+                            </span>
+                        </td>
+                        <td>
+                            <a href="{{ url_for('admin_survey', survey_id=survey.id) }}" 
+                               class="btn btn-secondary btn-small">
+                                Manage
+                            </a>
+                            {% if survey.response_count > 0 %}
+                            <a href="{{ url_for('presenter', survey_id=survey.id) }}" 
+                               class="btn btn-primary btn-small">
+                                Present
+                            </a>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        {% else %}
+            <div class="text-center" style="padding: 3rem;">
+                <h3 class="text-muted">No surveys yet</h3>
+                <p class="text-muted">Create your first survey to get started</p>
+                <a href="{{ url_for('new_survey_form') }}" class="btn btn-primary">
+                    Create Survey
+                </a>
+            </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

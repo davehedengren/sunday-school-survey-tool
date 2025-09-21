@@ -1,0 +1,334 @@
+{% extends "base.html" %}
+
+{% block title %}Respondents - {{ survey.title }}{% endblock %}
+
+{% block content %}
+<div class="container">
+    <!-- Header -->
+    <div class="card">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+            <div>
+                <h2>👥 View by Respondent</h2>
+                <h3 style="color: var(--muted); margin: 0;">{{ survey.title }}</h3>
+            </div>
+            <a href="{{ url_for('admin_survey', survey_id=survey.id) }}" class="btn btn-secondary">
+                ← Back to Survey
+            </a>
+        </div>
+        
+        <p class="text-muted">
+            Select a respondent to see their complete answers to all questions on one page.
+        </p>
+    </div>
+
+    <!-- Respondent Selection -->
+    <div class="card">
+        <h3>Select Respondent</h3>
+        
+        {% if respondents %}
+            <form method="GET" style="margin-bottom: 2rem;">
+                <div class="form-group">
+                    <label for="respondent">Choose a respondent:</label>
+                    <select name="respondent" id="respondent" onchange="this.form.submit()" class="form-control">
+                        <option value="">-- Select a respondent --</option>
+                        {% for respondent in respondents %}
+                            {% set respondent_id = loop.index %}
+                            <option value="{{ respondent.client_meta }}" 
+                                    {% if selected_respondent == respondent.client_meta %}selected{% endif %}>
+                                Respondent {{ respondent_id }} 
+                                ({{ respondent.questions_answered }}/{{ questions|length }} questions, 
+                                 submitted {{ respondent.first_response[:10] }})
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </form>
+            
+            <!-- Quick Stats -->
+            <div style="display: flex; gap: 2rem; flex-wrap: wrap; margin-bottom: 2rem;">
+                <div class="stat-card">
+                    <strong>{{ respondents|length }}</strong>
+                    <div class="text-muted">Total Respondents</div>
+                </div>
+                <div class="stat-card">
+                    <strong>{{ questions|length }}</strong>
+                    <div class="text-muted">Questions</div>
+                </div>
+                {% if selected_respondent %}
+                    {% for resp in respondents %}
+                        {% if resp.client_meta == selected_respondent %}
+                        <div class="stat-card">
+                            <strong>{{ resp.questions_answered }}/{{ questions|length }}</strong>
+                            <div class="text-muted">Questions Answered</div>
+                        </div>
+                        {% endif %}
+                    {% endfor %}
+                {% endif %}
+            </div>
+        {% else %}
+            <p class="text-muted">No responses yet. Share the survey link to collect responses.</p>
+        {% endif %}
+    </div>
+
+    <!-- Selected Respondent's Responses -->
+    {% if selected_respondent and respondent_responses %}
+    <div class="card">
+        <h3>Complete Response Set</h3>
+        <p class="text-muted">All answers from the selected respondent in one view:</p>
+        
+        {% set responses_by_question = {} %}
+        {% for response in respondent_responses %}
+            {% set _ = responses_by_question.update({response.question_id: response}) %}
+        {% endfor %}
+        
+        {% for question in questions %}
+            <div class="response-item">
+                <div class="question-header">
+                    <h4>{{ question.position }}. {{ question.prompt }}</h4>
+                    {% if responses_by_question.get(question.id) %}
+                        <button class="btn btn-secondary btn-small show-response-btn" 
+                                onclick="toggleResponse({{ question.id }})" 
+                                id="btn-{{ question.id }}">
+                            👁️ Show Response
+                        </button>
+                    {% else %}
+                        <span class="no-response-badge">No Response</span>
+                    {% endif %}
+                </div>
+                
+                {% if responses_by_question.get(question.id) %}
+                    <div class="response-content hidden" id="response-{{ question.id }}">
+                        {{ responses_by_question[question.id].content }}
+                    </div>
+                    <div class="response-meta hidden" id="meta-{{ question.id }}">
+                        Submitted: {{ responses_by_question[question.id].created_at[:16] }}
+                    </div>
+                {% else %}
+                    <div class="response-content no-response">
+                        <em>No response provided</em>
+                    </div>
+                {% endif %}
+            </div>
+        {% endfor %}
+    </div>
+    
+    <!-- Actions for Selected Respondent -->
+    <div class="card">
+        <h3>Actions</h3>
+        <div style="display: flex; gap: 1rem; flex-wrap: wrap;">
+            <button class="btn btn-primary" onclick="showAllResponses()">
+                👁️ Show All Responses
+            </button>
+            <button class="btn btn-secondary" onclick="hideAllResponses()">
+                🙈 Hide All Responses
+            </button>
+            <button class="btn btn-secondary" onclick="window.print()">
+                🖨️ Print This Response Set
+            </button>
+            <button class="btn btn-secondary" onclick="copyResponsesText()">
+                📋 Copy All Responses
+            </button>
+            <a href="{{ url_for('admin_respondents', survey_id=survey.id) }}" class="btn btn-secondary">
+                👥 Select Different Respondent
+            </a>
+        </div>
+    </div>
+    {% endif %}
+</div>
+
+<style>
+/* Respondent-specific styles */
+.stat-card {
+    text-align: center;
+    padding: 1rem;
+    background: #f8f9fa;
+    border-radius: 8px;
+    min-width: 120px;
+}
+
+.response-item {
+    margin-bottom: 2rem;
+    padding: 1.5rem;
+    border: 1px solid #e5e5e5;
+    border-radius: var(--radius);
+    background: white;
+}
+
+.question-header {
+    margin-bottom: 1rem;
+    padding-bottom: 0.5rem;
+    border-bottom: 2px solid var(--accent);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.question-header h4 {
+    margin: 0;
+    color: var(--fg);
+    font-size: 1.125rem;
+    flex: 1;
+}
+
+.show-response-btn {
+    margin-left: 1rem;
+    font-size: 0.875rem;
+}
+
+.no-response-badge {
+    background: #f0f0f0;
+    color: var(--muted);
+    padding: 0.25rem 0.75rem;
+    border-radius: 20px;
+    font-size: 0.875rem;
+    font-weight: 500;
+}
+
+.response-content {
+    font-size: 1.1rem;
+    line-height: 1.6;
+    margin-bottom: 0.5rem;
+    padding: 1rem;
+    background: #fafafa;
+    border-radius: 6px;
+    white-space: pre-wrap;
+    word-wrap: break-word;
+}
+
+.response-content.no-response {
+    color: var(--muted);
+    font-style: italic;
+    text-align: center;
+}
+
+.response-meta {
+    font-size: 0.875rem;
+    color: var(--muted);
+    text-align: right;
+}
+
+.form-control {
+    width: 100%;
+    padding: 0.75rem;
+    border: 1px solid #e5e5e5;
+    border-radius: var(--radius);
+    font-size: 1rem;
+}
+
+/* Print styles */
+@media print {
+    .card:not(.response-item) {
+        display: none;
+    }
+    
+    .response-item {
+        break-inside: avoid;
+        border: 1px solid #ccc;
+        margin-bottom: 1rem;
+    }
+    
+    .nav, .btn, .show-response-btn, .no-response-badge {
+        display: none;
+    }
+    
+    /* Show all responses when printing */
+    .response-content.hidden,
+    .response-meta.hidden {
+        display: block !important;
+    }
+}
+</style>
+
+<script>
+function toggleResponse(questionId) {
+    const responseElement = document.getElementById(`response-${questionId}`);
+    const metaElement = document.getElementById(`meta-${questionId}`);
+    const buttonElement = document.getElementById(`btn-${questionId}`);
+    
+    if (responseElement.classList.contains('hidden')) {
+        // Show response
+        responseElement.classList.remove('hidden');
+        metaElement.classList.remove('hidden');
+        buttonElement.innerHTML = '🙈 Hide Response';
+        buttonElement.classList.remove('btn-secondary');
+        buttonElement.classList.add('btn-primary');
+    } else {
+        // Hide response
+        responseElement.classList.add('hidden');
+        metaElement.classList.add('hidden');
+        buttonElement.innerHTML = '👁️ Show Response';
+        buttonElement.classList.remove('btn-primary');
+        buttonElement.classList.add('btn-secondary');
+    }
+}
+
+function showAllResponses() {
+    document.querySelectorAll('.response-content:not(.no-response)').forEach(element => {
+        element.classList.remove('hidden');
+    });
+    document.querySelectorAll('.response-meta').forEach(element => {
+        element.classList.remove('hidden');
+    });
+    document.querySelectorAll('.show-response-btn').forEach(button => {
+        button.innerHTML = '🙈 Hide Response';
+        button.classList.remove('btn-secondary');
+        button.classList.add('btn-primary');
+    });
+}
+
+function hideAllResponses() {
+    document.querySelectorAll('.response-content:not(.no-response)').forEach(element => {
+        element.classList.add('hidden');
+    });
+    document.querySelectorAll('.response-meta').forEach(element => {
+        element.classList.add('hidden');
+    });
+    document.querySelectorAll('.show-response-btn').forEach(button => {
+        button.innerHTML = '👁️ Show Response';
+        button.classList.remove('btn-primary');
+        button.classList.add('btn-secondary');
+    });
+}
+
+function copyResponsesText() {
+    // Temporarily show all responses for copying
+    const hiddenResponses = [];
+    document.querySelectorAll('.response-content:not(.no-response)').forEach((element, index) => {
+        if (element.classList.contains('hidden')) {
+            hiddenResponses.push(element);
+            element.classList.remove('hidden');
+        }
+    });
+    
+    const responses = [];
+    document.querySelectorAll('.response-item').forEach((item, index) => {
+        const question = item.querySelector('.question-header h4').textContent;
+        const responseContent = item.querySelector('.response-content');
+        const answer = responseContent.classList.contains('no-response') 
+            ? 'No response provided' 
+            : responseContent.textContent.trim();
+        responses.push(`${question}\n${answer}\n`);
+    });
+    
+    // Hide responses that were originally hidden
+    hiddenResponses.forEach(element => {
+        element.classList.add('hidden');
+    });
+    
+    const fullText = `{{ survey.title }}\n${'='.repeat(50)}\n\n${responses.join('\n')}`;
+    
+    navigator.clipboard.writeText(fullText).then(() => {
+        alert('All responses copied to clipboard!');
+    }).catch(() => {
+        // Fallback for older browsers
+        const textArea = document.createElement('textarea');
+        textArea.value = fullText;
+        document.body.appendChild(textArea);
+        textArea.select();
+        document.execCommand('copy');
+        document.body.removeChild(textArea);
+        alert('All responses copied to clipboard!');
+    });
+}
+</script>
+{% endblock %}

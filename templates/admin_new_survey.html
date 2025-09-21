@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+
+{% block title %}New Survey - Student Prompt Board{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="card" style="max-width: 800px; margin: 0 auto;">
+        <h2>Create New Survey</h2>
+        <p class="text-muted">Create a survey with 1-5 questions for your students</p>
+
+        <form method="POST" action="{{ url_for('create_survey_route') }}">
+            <div class="form-group">
+                <label for="title">Survey Title</label>
+                <input type="text" id="title" name="title" required 
+                       placeholder="Enter survey title">
+            </div>
+
+            <h3>Questions</h3>
+            
+            {% for i in range(1, 6) %}
+            <div class="form-group">
+                <label for="question_{{ i }}">
+                    Question {{ i }}
+                    {% if i == 1 %}<span style="color: red;">*</span>{% endif %}
+                </label>
+                <textarea id="question_{{ i }}" name="question_{{ i }}" 
+                          placeholder="Enter question {{ i }}..."
+                          {% if i == 1 %}required{% endif %}></textarea>
+            </div>
+            {% endfor %}
+
+            <div style="display: flex; gap: 1rem; justify-content: flex-end;">
+                <a href="{{ url_for('admin_dashboard') }}" class="btn btn-secondary">
+                    Cancel
+                </a>
+                <button type="submit" class="btn btn-primary">
+                    Create Survey
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
